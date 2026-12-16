@@ -156,6 +156,7 @@ export class OrderSyncStack extends Stack {
       });
     const alarm = (id: string, description: string, metric: cloudwatch.IMetric, threshold = 0) => {
       const created = new cloudwatch.Alarm(this, id, {
+        alarmName: `${this.stackName}-${id}`,
         alarmDescription: description,
         metric,
         threshold,

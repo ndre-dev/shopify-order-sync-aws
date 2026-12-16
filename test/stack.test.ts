@@ -58,6 +58,7 @@ describe('OrderSyncStack', () => {
     for (const alarm of Object.values(alarms)) {
       expect(alarm.Properties.AlarmActions).toHaveLength(1);
       expect(alarm.Properties.TreatMissingData).toBe('notBreaching');
+      expect(alarm.Properties.AlarmName).toMatch(/^[A-Za-z]+-[A-Za-z]+$/);
     }
   });
 
