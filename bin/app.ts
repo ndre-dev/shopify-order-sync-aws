@@ -3,7 +3,7 @@ import { GitHubOidcStack } from '../lib/github-oidc-stack';
 import { OrderSyncStack } from '../lib/order-sync-stack';
 
 const app = new App();
-// Region is fixed. The account comes from the --profile you deploy with (npm run deploy uses "ndre").
+// Region is fixed. The account comes from the AWS profile you deploy with.
 const env = { account: process.env.CDK_DEFAULT_ACCOUNT, region: 'eu-north-1' };
 
 new OrderSyncStack(app, 'ShopifyOrderSync', {
