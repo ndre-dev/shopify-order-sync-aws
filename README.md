@@ -6,7 +6,7 @@ This project receives Shopify order webhooks and stores the orders in DynamoDB. 
 
 ## Why this exists
 
-I built this in December 2026 to learn AWS infrastructure hands-on. My background is Shopify apps and backends on other platforms, so the Shopify parts reflect real experience and the AWS parts are new. I built it in a day with Claude Code as a pair programmer, and I reviewed and can explain every decision in it. It runs against a real Shopify development store, has alarms and CI/CD, and has been load tested. It has not handled production traffic.
+I built this in December 2026 to learn AWS infrastructure hands-on. My background is Shopify apps and backends on other platforms, so the Shopify parts reflect real experience and the AWS parts are new. I used Claude Code while building it. Each design decision is written up in [docs/decisions](docs/decisions), and I'm happy to chat through any of them. It runs against a real Shopify development store, has alarms and CI/CD, and has been load tested. It has not handled production traffic.
 
 ## Architecture
 
