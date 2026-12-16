@@ -4,6 +4,8 @@ import { verifyShopifyHmac } from '../lib/hmac';
 import { lowerCaseHeaders, rawBodyFromEvent } from '../lib/http';
 import { createSecretsLoader, requireEnv, type ShopifySecrets } from '../lib/secrets';
 
+export const PLACEHOLDER = 'set-me';
+
 /** What the webhook Lambda puts on the queue for the worker. */
 export interface QueueMessage {
   topic: string;
@@ -28,6 +30,13 @@ export function createWebhookHandler(deps: WebhookDeps) {
     const rawBody = rawBodyFromEvent(event);
     const headers = lowerCaseHeaders(event.headers);
     const { webhookSecret } = await deps.getSecrets();
+
+    // The stack deploys a placeholder secret. Until the real key is set, accept nothing:
+    // the placeholder is public in this repo, so anyone could sign with it.
+    if (!webhookSecret || webhookSecret === PLACEHOLDER) {
+      console.error(JSON.stringify({ msg: 'webhook secret not configured' }));
+      return { statusCode: 503, body: 'not configured' };
+    }
 
     if (!verifyShopifyHmac(rawBody, headers['x-shopify-hmac-sha256'], webhookSecret)) {
       console.warn(JSON.stringify({ msg: 'rejected webhook: bad signature', shop: headers['x-shopify-shop-domain'] }));

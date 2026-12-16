@@ -31,7 +31,9 @@ export class OrderSyncStack extends Stack {
     super(scope, id, props);
 
     // Placeholder values. Set the real ones with `aws secretsmanager put-secret-value` (see README).
-    // CloudFormation only rewrites the secret if this template value changes, so redeploys keep your values.
+    // CloudFormation only rewrites the secret if this template value changes, so redeploys keep
+    // your values. Never edit the placeholder or the description for that reason. The webhook
+    // rejects every request while webhookSecret is still "set-me".
     const secret = new secretsmanager.Secret(this, 'ShopifySecret', {
       description: 'Shopify webhook secret, Admin API token and shop domain (JSON)',
       secretStringValue: SecretValue.unsafePlainText(
@@ -115,8 +117,9 @@ export class OrderSyncStack extends Stack {
         SECRET_ARN: secret.secretArn,
         TABLE_NAME: table.tableName,
         BUCKET_NAME: reportsBucket.bucketName,
-        SHOPIFY_API_VERSION: props.shopifyApiVersion ?? '2026-01',
-        LOOKBACK_HOURS: '24',
+        SHOPIFY_API_VERSION: props.shopifyApiVersion ?? '2026-10',
+        // 48 hours for a job that runs every 24: one failed or late night still gets covered.
+        LOOKBACK_HOURS: '48',
       },
     });
     secret.grantRead(reconcileFn);

@@ -7,14 +7,14 @@
  *
  * Uses a separate shop partition (load-test.myshopify.com) and deletes this run's rows at the end
  * unless you pass --keep. Reads the signing key from Secrets Manager; never prints or stores it.
- * Needs the AWS CLI logged in with the "ndre" profile.
+ * Uses your current AWS CLI credentials (set AWS_PROFILE to pick a profile).
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { signShopifyBody } from '../src/lib/hmac';
 import fixture from '../test/fixtures/orders-create.json';
 
-const PROFILE = ['--profile', 'ndre', '--region', 'eu-north-1', '--output', 'json'];
+const PROFILE = ['--region', 'eu-north-1', '--output', 'json'];
 const SHOP = 'load-test.myshopify.com';
 
 function aws<T>(args: string[]): T {

@@ -102,7 +102,7 @@ export const handler = () => {
       putReport: async (key, csv) => {
         await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: csv, ContentType: 'text/csv' }));
       },
-      lookbackHours: Number(process.env.LOOKBACK_HOURS ?? '24'),
+      lookbackHours: Number(process.env.LOOKBACK_HOURS ?? '48'),
     });
   }
   return realHandler();

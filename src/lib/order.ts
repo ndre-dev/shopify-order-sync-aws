@@ -23,6 +23,8 @@ export interface WebhookOrderPayload {
   financial_status?: string | null;
   fulfillment_status?: string | null;
   total_price: string;
+  /** Total after refunds and order edits. Matches currentTotalPriceSet in GraphQL. */
+  current_total_price?: string | null;
   currency: string;
   line_items?: Array<{ quantity: number }>;
 }
@@ -46,12 +48,27 @@ export function toUtcIso(value: string): string {
   return date.toISOString();
 }
 
-/** Shopify sends "2085.90" in webhooks but "1625.0" from GraphQL. Store two decimal places. */
-export function money(amount: string): string {
+/**
+ * Shopify sends "2085.90" in webhooks but "1625.0" from GraphQL. Store the currency's own
+ * number of decimal places (2 for GBP, 0 for JPY) so both paths write the same string.
+ */
+export function money(amount: string, currency = 'GBP'): string {
   const value = Number(amount);
-  if (!Number.isFinite(value)) throw new Error(`Invalid amount: ${amount}`);
-  return value.toFixed(2);
+  if (amount.trim() === '' || !Number.isFinite(value)) throw new Error(`Invalid amount: ${amount}`);
+  let decimals = 2;
+  try {
+    decimals = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  } catch {
+    // Unknown currency code: keep 2 decimal places.
+  }
+  return value.toFixed(decimals);
 }
+
+/**
+ * Webhooks use REST status words (null, "partial"); GraphQL uses enums (UNFULFILLED,
+ * PARTIALLY_FULFILLED). Map both to the GraphQL words in lower case.
+ */
+const REST_FULFILLMENT: Record<string, string> = { partial: 'partially_fulfilled' };
 
 function status(value: string | null | undefined, fallback: string): string {
   return (value ?? fallback).toLowerCase();
@@ -69,8 +86,8 @@ export function fromWebhookPayload(
     createdAt: toUtcIso(payload.created_at),
     updatedAt: toUtcIso(payload.updated_at),
     financialStatus: status(payload.financial_status, 'pending'),
-    fulfillmentStatus: status(payload.fulfillment_status, 'unfulfilled'),
-    totalPrice: money(payload.total_price),
+    fulfillmentStatus: REST_FULFILLMENT[status(payload.fulfillment_status, 'unfulfilled')] ?? status(payload.fulfillment_status, 'unfulfilled'),
+    totalPrice: money(payload.current_total_price ?? payload.total_price, payload.currency),
     currency: payload.currency,
     itemCount: (payload.line_items ?? []).reduce((sum, line) => sum + line.quantity, 0),
     source: 'webhook',
@@ -91,7 +108,7 @@ export function fromGraphqlNode(
     updatedAt: toUtcIso(node.updatedAt),
     financialStatus: status(node.displayFinancialStatus, 'pending'),
     fulfillmentStatus: status(node.displayFulfillmentStatus, 'unfulfilled'),
-    totalPrice: money(node.currentTotalPriceSet.shopMoney.amount),
+    totalPrice: money(node.currentTotalPriceSet.shopMoney.amount, node.currentTotalPriceSet.shopMoney.currencyCode),
     currency: node.currentTotalPriceSet.shopMoney.currencyCode,
     itemCount: node.subtotalLineItemsQuantity ?? 0,
     source: 'reconcile',

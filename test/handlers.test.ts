@@ -45,6 +45,17 @@ describe('webhook handler', () => {
     expect(result.statusCode).toBe(401);
     expect(sendToQueue).not.toHaveBeenCalled();
   });
+
+  it('rejects everything while the secret is still the public placeholder', async () => {
+    const sendToQueue = vi.fn();
+    const handler = createWebhookHandler({ getSecrets: async () => ({ ...secrets, webhookSecret: 'set-me' }), sendToQueue });
+
+    // Correctly signed with the placeholder, which anyone can read in this repo.
+    const result = await handler(webhookEvent(rawBody, signShopifyBody(rawBody, 'set-me')));
+
+    expect(result.statusCode).toBe(503);
+    expect(sendToQueue).not.toHaveBeenCalled();
+  });
 });
 
 function sqsEvent(bodies: string[]): SQSEvent {

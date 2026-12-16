@@ -134,6 +134,32 @@ describe('money', () => {
     expect(money('1625.0')).toBe('1625.00');
     expect(money('2085.90')).toBe('2085.90');
     expect(money('7')).toBe('7.00');
+    expect(money('1625', 'JPY')).toBe('1625');
     expect(() => money('abc')).toThrow('Invalid amount');
+    expect(() => money('')).toThrow('Invalid amount');
+  });
+});
+
+describe('webhook and GraphQL records agree', () => {
+  it('uses the current total and GraphQL status words', () => {
+    const record = fromWebhookPayload(
+      {
+        id: 1,
+        name: '#1',
+        created_at: '2026-12-16T10:00:00Z',
+        updated_at: '2026-12-16T11:00:00Z',
+        financial_status: 'partially_refunded',
+        fulfillment_status: 'partial',
+        total_price: '100.00',
+        current_total_price: '80.0',
+        currency: 'GBP',
+      },
+      'shop.myshopify.com',
+    );
+    expect(record).toMatchObject({
+      totalPrice: '80.00',
+      financialStatus: 'partially_refunded',
+      fulfillmentStatus: 'partially_fulfilled',
+    });
   });
 });

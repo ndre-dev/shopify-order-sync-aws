@@ -8,9 +8,10 @@ Webhooks can be missed: the endpoint can be down, a deploy can fail, or Shopify 
 
 ## Decision
 
-- An EventBridge rule runs a reconcile Lambda at 02:00 UTC. It fetches every order updated in the last 24 hours (paginated, with retry and backoff on rate limits). It writes any missing orders and saves a CSV report to S3.
+- An EventBridge rule runs a reconcile Lambda at 02:00 UTC. It fetches every order updated in the last 48 hours (paginated, with retry and backoff on rate limits). It writes any missing orders and saves a CSV report to S3.
 - The app is a Dev Dashboard app installed on the store. On each run the Lambda exchanges the app's client ID and secret for an Admin API token that lasts 24 hours (the OAuth client credentials grant). No long-lived token is stored.
 - The job publishes a `MissedOrders` metric. An alarm fires if it is above zero, and a second alarm fires if the job itself fails.
+- The 48-hour window overlaps the previous run, so one failed or late night loses nothing.
 - Orders created in the last 10 minutes do not count as missed, because they may still be in the queue.
 
 ## Consequences
