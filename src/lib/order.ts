@@ -46,6 +46,13 @@ export function toUtcIso(value: string): string {
   return date.toISOString();
 }
 
+/** Shopify sends "2085.90" in webhooks but "1625.0" from GraphQL. Store two decimal places. */
+export function money(amount: string): string {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) throw new Error(`Invalid amount: ${amount}`);
+  return value.toFixed(2);
+}
+
 function status(value: string | null | undefined, fallback: string): string {
   return (value ?? fallback).toLowerCase();
 }
@@ -63,7 +70,7 @@ export function fromWebhookPayload(
     updatedAt: toUtcIso(payload.updated_at),
     financialStatus: status(payload.financial_status, 'pending'),
     fulfillmentStatus: status(payload.fulfillment_status, 'unfulfilled'),
-    totalPrice: payload.total_price,
+    totalPrice: money(payload.total_price),
     currency: payload.currency,
     itemCount: (payload.line_items ?? []).reduce((sum, line) => sum + line.quantity, 0),
     source: 'webhook',
@@ -84,7 +91,7 @@ export function fromGraphqlNode(
     updatedAt: toUtcIso(node.updatedAt),
     financialStatus: status(node.displayFinancialStatus, 'pending'),
     fulfillmentStatus: status(node.displayFulfillmentStatus, 'unfulfilled'),
-    totalPrice: node.currentTotalPriceSet.shopMoney.amount,
+    totalPrice: money(node.currentTotalPriceSet.shopMoney.amount),
     currency: node.currentTotalPriceSet.shopMoney.currencyCode,
     itemCount: node.subtotalLineItemsQuantity ?? 0,
     source: 'reconcile',

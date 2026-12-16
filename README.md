@@ -104,7 +104,7 @@ aws lambda invoke --profile ndre --region eu-north-1 \
 
 ## Tests
 
-`npm test` runs 33 Vitest tests:
+`npm test` runs 34 Vitest tests:
 
 - HMAC verification, including base64 bodies and tampered or re-serialised bodies.
 - Webhook, worker and reconcile handlers with injected dependencies.

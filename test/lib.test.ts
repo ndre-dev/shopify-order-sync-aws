@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { describe, expect, it, vi } from 'vitest';
 import { toCsv } from '../src/lib/csv';
-import { fromWebhookPayload, type OrderRecord } from '../src/lib/order';
+import { fromWebhookPayload, money, type OrderRecord } from '../src/lib/order';
 import { upsertOrder } from '../src/lib/orders-repo';
 import { adminGraphql, fetchOrdersUpdatedSince, getAccessTokenWithClientCredentials } from '../src/lib/shopify-admin';
 import { resolveAdminToken } from '../src/handlers/reconcile';
@@ -126,5 +126,14 @@ describe('client credentials grant', () => {
       'No Shopify credentials',
     );
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('money', () => {
+  it('stores two decimal places whatever Shopify sends', () => {
+    expect(money('1625.0')).toBe('1625.00');
+    expect(money('2085.90')).toBe('2085.90');
+    expect(money('7')).toBe('7.00');
+    expect(() => money('abc')).toThrow('Invalid amount');
   });
 });
