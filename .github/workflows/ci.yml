@@ -67,4 +67,8 @@ jobs:
         if: steps.role.outputs.ready == 'true'
         env:
           ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
-        run: npx cdk deploy ShopifyOrderSync --require-approval never ${ALERT_EMAIL:+-c alertEmail=$ALERT_EMAIL}
+        # Logs are public, so drop the stack outputs (endpoint URL, resource names) from them.
+        run: |
+          set -o pipefail
+          npx cdk deploy ShopifyOrderSync --require-approval never ${ALERT_EMAIL:+-c alertEmail=$ALERT_EMAIL} 2>&1 \
+            | sed -e '/^Outputs:/,/^Stack ARN:/d' -e '/execute-api/d' -e '/arn:aws:/d'
