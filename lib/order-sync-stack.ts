@@ -217,9 +217,10 @@ export class OrderSyncStack extends Stack {
         width: 12,
       }),
       new cloudwatch.SingleValueWidget({
-        title: 'Missed orders recovered (24 h) / dead-letter queue',
+        title: 'Missed orders recovered / messages in the dead-letter queue (selected time range)',
+        setPeriodToTimeRange: true,
         metrics: [
-          customMetric('MissedOrders', Duration.days(1)),
+          customMetric('MissedOrders', Duration.hours(1)),
           deadLetterQueue.metricApproximateNumberOfMessagesVisible({ statistic: 'Maximum' }),
         ],
         width: 24,
