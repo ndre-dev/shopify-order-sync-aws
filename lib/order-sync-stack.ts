@@ -17,6 +17,7 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { Construct } from 'constructs';
+import { METRIC_DIMENSIONS, METRIC_NAMESPACE } from '../src/lib/metrics';
 
 export interface OrderSyncStackProps extends StackProps {
   /** Optional email for the dead-letter-queue alarm. You confirm the subscription by email. */
@@ -98,7 +99,11 @@ export class OrderSyncStack extends Stack {
       environment: { TABLE_NAME: table.tableName },
     });
     table.grantWriteData(workerFn);
-    workerFn.addEventSource(new SqsEventSource(queue, { batchSize: 10, reportBatchItemFailures: true }));
+    // maxConcurrency caps the worker at 2 parallel runs. New accounts can have a limit of
+    // 10 concurrent Lambdas in total, and the webhook receiver must never be starved.
+    workerFn.addEventSource(
+      new SqsEventSource(queue, { batchSize: 10, reportBatchItemFailures: true, maxConcurrency: 2 }),
+    );
 
     // 3. Nightly reconcile: Admin API to DynamoDB, CSV report to S3.
     const reconcileFn = makeFunction('ReconcileFunction', 'reconcile.ts', {
@@ -132,21 +137,89 @@ export class OrderSyncStack extends Stack {
     const stage = api.defaultStage?.node.defaultChild as apigw.CfnStage;
     stage.defaultRouteSettings = { throttlingBurstLimit: 50, throttlingRateLimit: 20 };
 
-    // Alarm: anything in the dead-letter queue means an order failed three times.
+    // Alarms. All of them notify the same SNS topic.
     const alerts = new sns.Topic(this, 'Alerts');
     if (props.alertEmail) alerts.addSubscription(new subs.EmailSubscription(props.alertEmail));
-    const dlqAlarm = new cloudwatch.Alarm(this, 'DeadLetterQueueNotEmpty', {
-      alarmDescription: 'An order failed processing three times and is in the dead-letter queue',
-      metric: deadLetterQueue.metricApproximateNumberOfMessagesVisible({
-        period: Duration.minutes(1),
-        statistic: 'Maximum',
+    const notify = new cwActions.SnsAction(alerts);
+    const customMetric = (metricName: string, period: Duration) =>
+      new cloudwatch.Metric({
+        namespace: METRIC_NAMESPACE,
+        metricName,
+        dimensionsMap: { ...METRIC_DIMENSIONS },
+        statistic: 'Sum',
+        period,
+      });
+    const alarm = (id: string, description: string, metric: cloudwatch.IMetric, threshold = 0) => {
+      const created = new cloudwatch.Alarm(this, id, {
+        alarmDescription: description,
+        metric,
+        threshold,
+        comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+        evaluationPeriods: 1,
+        treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+      });
+      created.addAlarmAction(notify);
+      return created;
+    };
+
+    alarm(
+      'DeadLetterQueueNotEmpty',
+      'An order failed processing three times and is in the dead-letter queue',
+      deadLetterQueue.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(1), statistic: 'Maximum' }),
+    );
+    alarm(
+      'WebhooksMissingOrders',
+      'The nightly reconcile found orders that the webhooks never delivered',
+      customMetric('MissedOrders', Duration.hours(1)),
+    );
+    alarm(
+      'ReconcileFailing',
+      'The reconcile job failed, so missed orders would go unnoticed',
+      reconcileFn.metricErrors({ period: Duration.hours(1), statistic: 'Sum' }),
+    );
+    alarm(
+      'WorkerFallingBehind',
+      'The oldest queued order has waited more than 5 minutes',
+      queue.metricApproximateAgeOfOldestMessage({ period: Duration.minutes(5), statistic: 'Maximum' }),
+      300,
+    );
+
+    const dashboard = new cloudwatch.Dashboard(this, 'Dashboard', { dashboardName: 'ShopifyOrderSync' });
+    dashboard.addWidgets(
+      new cloudwatch.GraphWidget({
+        title: 'Orders synced vs repeat deliveries (5 min)',
+        left: [customMetric('OrdersSynced', Duration.minutes(5)), customMetric('StaleDeliveries', Duration.minutes(5))],
+        width: 12,
       }),
-      threshold: 0,
-      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
-      evaluationPeriods: 1,
-      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
-    });
-    dlqAlarm.addAlarmAction(new cwActions.SnsAction(alerts));
+      new cloudwatch.GraphWidget({
+        title: 'Webhook endpoint: requests, 4xx, 5xx',
+        left: [
+          new cloudwatch.Metric({ namespace: 'AWS/ApiGateway', metricName: 'Count', dimensionsMap: { ApiId: api.apiId }, statistic: 'Sum' }),
+          new cloudwatch.Metric({ namespace: 'AWS/ApiGateway', metricName: '4xx', dimensionsMap: { ApiId: api.apiId }, statistic: 'Sum' }),
+          new cloudwatch.Metric({ namespace: 'AWS/ApiGateway', metricName: '5xx', dimensionsMap: { ApiId: api.apiId }, statistic: 'Sum' }),
+        ],
+        width: 12,
+      }),
+      new cloudwatch.GraphWidget({
+        title: 'Queue: depth and oldest message age (s)',
+        left: [queue.metricApproximateNumberOfMessagesVisible({ statistic: 'Maximum' })],
+        right: [queue.metricApproximateAgeOfOldestMessage({ statistic: 'Maximum' })],
+        width: 12,
+      }),
+      new cloudwatch.GraphWidget({
+        title: 'Lambda errors',
+        left: [webhookFn.metricErrors(), workerFn.metricErrors(), reconcileFn.metricErrors()],
+        width: 12,
+      }),
+      new cloudwatch.SingleValueWidget({
+        title: 'Missed orders recovered (24 h) / dead-letter queue',
+        metrics: [
+          customMetric('MissedOrders', Duration.days(1)),
+          deadLetterQueue.metricApproximateNumberOfMessagesVisible({ statistic: 'Maximum' }),
+        ],
+        width: 24,
+      }),
+    );
 
     new CfnOutput(this, 'WebhookUrl', { value: `${api.apiEndpoint}/webhooks/orders` });
     new CfnOutput(this, 'TableName', { value: table.tableName });
@@ -154,5 +227,6 @@ export class OrderSyncStack extends Stack {
     new CfnOutput(this, 'SecretName', { value: secret.secretName });
     new CfnOutput(this, 'ReconcileFunctionName', { value: reconcileFn.functionName });
     new CfnOutput(this, 'DeadLetterQueueUrl', { value: deadLetterQueue.queueUrl });
+    new CfnOutput(this, 'QueueUrl', { value: queue.queueUrl });
   }
 }

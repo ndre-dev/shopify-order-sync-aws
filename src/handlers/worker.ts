@@ -3,11 +3,13 @@ import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import type { SQSBatchResponse, SQSEvent } from 'aws-lambda';
 import { fromWebhookPayload, type OrderRecord, type WebhookOrderPayload } from '../lib/order';
 import { upsertOrder, type UpsertResult } from '../lib/orders-repo';
+import { emitMetrics } from '../lib/metrics';
 import { requireEnv } from '../lib/secrets';
 import type { QueueMessage } from './webhook';
 
 export interface WorkerDeps {
   upsert: (record: OrderRecord) => Promise<UpsertResult>;
+  log?: (line: string) => void;
 }
 
 /**
@@ -18,6 +20,7 @@ export interface WorkerDeps {
 export function createWorkerHandler(deps: WorkerDeps) {
   return async (event: SQSEvent): Promise<SQSBatchResponse> => {
     const batchItemFailures: SQSBatchResponse['batchItemFailures'] = [];
+    const counts = { synced: 0, stale: 0 };
 
     for (const record of event.Records) {
       try {
@@ -28,12 +31,18 @@ export function createWorkerHandler(deps: WorkerDeps) {
         }
         const order = fromWebhookPayload(JSON.parse(message.payload) as WebhookOrderPayload, message.shop);
         const result = await deps.upsert(order);
+        if (result === 'stale') counts.stale++;
+        else counts.synced++;
         console.log(JSON.stringify({ msg: 'order synced', result, shop: order.shop, orderId: order.orderId, name: order.name }));
       } catch (error) {
         console.error(JSON.stringify({ msg: 'failed to process message', messageId: record.messageId, error: String(error) }));
         batchItemFailures.push({ itemIdentifier: record.messageId });
       }
     }
+    emitMetrics(
+      { OrdersSynced: counts.synced, StaleDeliveries: counts.stale, FailedMessages: batchItemFailures.length },
+      deps.log,
+    );
     return { batchItemFailures };
   };
 }

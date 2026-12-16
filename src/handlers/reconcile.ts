@@ -2,6 +2,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
 import { toCsv } from '../lib/csv';
+import { emitMetrics } from '../lib/metrics';
 import { fromGraphqlNode, type GraphqlOrderNode, type OrderRecord } from '../lib/order';
 import { upsertOrder, type UpsertResult } from '../lib/orders-repo';
 import { createSecretsLoader, requireEnv, type ShopifySecrets } from '../lib/secrets';
@@ -14,7 +15,11 @@ export interface ReconcileDeps {
   putReport: (key: string, csv: string) => Promise<void>;
   lookbackHours: number;
   now?: () => Date;
+  log?: (line: string) => void;
 }
+
+/** Orders newer than this may still be in the queue, so they don't count as missed. */
+export const MISSED_GRACE_MS = 10 * 60 * 1000;
 
 export interface ReconcileSummary {
   since: string;
@@ -22,13 +27,15 @@ export interface ReconcileSummary {
   created: number;
   updated: number;
   stale: number;
+  /** Orders the webhooks never delivered: created by reconcile and older than the grace period. */
+  missed: number;
   reportKey: string;
 }
 
 /**
  * Safety net for missed webhooks. Pulls every order updated in the lookback window
  * from the Admin API, fills any gaps in DynamoDB and writes a CSV report to S3.
- * "created" counts orders the webhooks missed.
+ * "missed" counts orders the webhooks never delivered and feeds the MissedOrders alarm.
  */
 export function createReconcileHandler(deps: ReconcileDeps) {
   return async (): Promise<ReconcileSummary> => {
@@ -38,18 +45,24 @@ export function createReconcileHandler(deps: ReconcileDeps) {
     const nodes = await deps.fetchOrders(secrets, since);
 
     const counts = { created: 0, updated: 0, stale: 0 };
+    let missed = 0;
+    const graceCutoff = new Date(now.getTime() - MISSED_GRACE_MS).toISOString();
     const records: OrderRecord[] = [];
     for (const node of nodes) {
       const record = fromGraphqlNode(node, secrets.shopDomain, now);
       records.push(record);
-      counts[await deps.upsert(record)]++;
+      const result = await deps.upsert(record);
+      counts[result]++;
+      if (result === 'created' && record.createdAt <= graceCutoff) missed++;
     }
 
     const reportKey = `reports/${now.toISOString().slice(0, 10)}/orders-${now.toISOString().replace(/[:.]/g, '-')}.csv`;
     await deps.putReport(reportKey, toCsv(records));
 
-    const summary: ReconcileSummary = { since, fetched: nodes.length, ...counts, reportKey };
-    console.log(JSON.stringify({ msg: 'reconcile finished', ...summary }));
+    const summary: ReconcileSummary = { since, fetched: nodes.length, ...counts, missed, reportKey };
+    const log = deps.log ?? console.log;
+    log(JSON.stringify({ msg: 'reconcile finished', ...summary }));
+    emitMetrics({ OrdersFetched: summary.fetched, MissedOrders: missed }, log, now);
     return summary;
   };
 }

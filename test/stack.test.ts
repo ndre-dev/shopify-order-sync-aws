@@ -26,6 +26,7 @@ describe('OrderSyncStack', () => {
     template.hasResourceProperties('AWS::Lambda::EventSourceMapping', {
       BatchSize: 10,
       FunctionResponseTypes: ['ReportBatchItemFailures'],
+      ScalingConfig: { MaximumConcurrency: 2 },
     });
   });
 
@@ -49,6 +50,27 @@ describe('OrderSyncStack', () => {
       ComparisonOperator: 'GreaterThanThreshold',
     });
     template.hasResourceProperties('AWS::SNS::Subscription', { Protocol: 'email', Endpoint: 'alerts@example.com' });
+  });
+
+  it('has four alarms, all notifying the alert topic', () => {
+    const alarms = template.findResources('AWS::CloudWatch::Alarm');
+    expect(Object.keys(alarms)).toHaveLength(4);
+    for (const alarm of Object.values(alarms)) {
+      expect(alarm.Properties.AlarmActions).toHaveLength(1);
+      expect(alarm.Properties.TreatMissingData).toBe('notBreaching');
+    }
+  });
+
+  it('alarms on missed orders from the custom metric', () => {
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      Namespace: 'ShopifyOrderSync',
+      MetricName: 'MissedOrders',
+      Dimensions: [{ Name: 'Service', Value: 'order-sync' }],
+    });
+  });
+
+  it('creates a dashboard', () => {
+    template.resourceCountIs('AWS::CloudWatch::Dashboard', 1);
   });
 
   it('throttles the public webhook endpoint', () => {

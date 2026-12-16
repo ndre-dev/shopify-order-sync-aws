@@ -84,6 +84,16 @@ describe('worker handler', () => {
     expect(upsert).toHaveBeenCalledTimes(2);
   });
 
+  it('emits synced, stale and failed counts as metrics', async () => {
+    const lines: string[] = [];
+    const upsert = vi.fn().mockResolvedValueOnce('created').mockResolvedValueOnce('stale');
+    await createWorkerHandler({ upsert, log: (line) => lines.push(line) })(
+      sqsEvent([queued('orders/create', rawBody), queued('orders/updated', rawBody), 'not json']),
+    );
+    const emf = JSON.parse(lines.find((line) => line.includes('"_aws"'))!);
+    expect(emf).toMatchObject({ OrdersSynced: 1, StaleDeliveries: 1, FailedMessages: 1 });
+  });
+
   it('skips topics that are not orders', async () => {
     const upsert = vi.fn();
     const result = await createWorkerHandler({ upsert })(sqsEvent([queued('products/update', '{}')]));
@@ -103,6 +113,26 @@ describe('reconcile handler', () => {
     displayFulfillmentStatus: 'UNFULFILLED',
     subtotalLineItemsQuantity: 1,
     currentTotalPriceSet: { shopMoney: { amount: '10.00', currencyCode: 'GBP' } },
+  });
+
+  it('counts only older created orders as missed and emits the metric', async () => {
+    const now = new Date('2026-12-17T02:00:00Z');
+    const lines: string[] = [];
+    const summary = await createReconcileHandler({
+      getSecrets: async () => secrets,
+      fetchOrders: async () => [node(1, '2026-12-16T10:00:00Z'), node(2, '2026-12-17T01:58:00Z')],
+      upsert: async () => 'created',
+      putReport: async () => undefined,
+      lookbackHours: 24,
+      now: () => now,
+      log: (line) => lines.push(line),
+    })();
+
+    // Order 2 is two minutes old and may still be in the queue, so it is not "missed".
+    expect(summary).toMatchObject({ created: 2, missed: 1 });
+    const emf = JSON.parse(lines.find((line) => line.includes('"_aws"'))!);
+    expect(emf.MissedOrders).toBe(1);
+    expect(emf._aws.CloudWatchMetrics[0]).toMatchObject({ Namespace: 'ShopifyOrderSync', Dimensions: [['Service']] });
   });
 
   it('fills gaps, counts results and writes a CSV report', async () => {
