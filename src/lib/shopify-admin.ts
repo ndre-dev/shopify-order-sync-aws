@@ -34,6 +34,43 @@ interface GraphqlResponse<T> {
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+export interface ClientCredentials {
+  shopDomain: string;
+  clientId: string;
+  clientSecret: string;
+}
+
+/**
+ * Client credentials grant: exchanges a Dev Dashboard app's client ID and secret for an
+ * Admin API token that lasts 24 hours. Works for stores in the same Shopify organization
+ * that have the app installed. No refresh token: ask for a new one each run.
+ */
+export async function getAccessTokenWithClientCredentials(
+  credentials: ClientCredentials,
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ accessToken: string; scope: string; expiresIn: number }> {
+  const response = await fetchImpl(`https://${credentials.shopDomain}/admin/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'client_credentials',
+      client_id: credentials.clientId,
+      client_secret: credentials.clientSecret,
+    }).toString(),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    scope?: string;
+    expires_in?: number;
+    error?: string;
+    error_description?: string;
+  };
+  if (!response.ok || !body.access_token) {
+    throw new Error(`Shopify token request failed (${response.status}): ${body.error ?? 'no access_token'}`);
+  }
+  return { accessToken: body.access_token, scope: body.scope ?? '', expiresIn: body.expires_in ?? 0 };
+}
+
 /** POSTs a GraphQL query. Retries rate limits (429, THROTTLED) and 5xx with exponential backoff. */
 export async function adminGraphql<T>(
   options: AdminClientOptions,
@@ -72,6 +109,11 @@ export async function adminGraphql<T>(
   }
 }
 
+/** Shopify search syntax expects plain ISO timestamps, so drop the milliseconds. */
+function withoutMilliseconds(iso: string): string {
+  return iso.replace(/\.\d{3}Z$/, 'Z');
+}
+
 /** Fetches every order updated since `sinceIso`, following pagination. */
 export async function fetchOrdersUpdatedSince(
   options: AdminClientOptions,
@@ -82,7 +124,7 @@ export async function fetchOrdersUpdatedSince(
   do {
     const data: {
       orders: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: GraphqlOrderNode[] };
-    } = await adminGraphql(options, ORDERS_QUERY, { cursor, query: `updated_at:>='${sinceIso}'` });
+    } = await adminGraphql(options, ORDERS_QUERY, { cursor, query: `updated_at:>='${withoutMilliseconds(sinceIso)}'` });
     nodes.push(...data.orders.nodes);
     cursor = data.orders.pageInfo.hasNextPage ? data.orders.pageInfo.endCursor : null;
   } while (cursor);

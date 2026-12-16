@@ -5,7 +5,7 @@ import { toCsv } from '../lib/csv';
 import { fromGraphqlNode, type GraphqlOrderNode, type OrderRecord } from '../lib/order';
 import { upsertOrder, type UpsertResult } from '../lib/orders-repo';
 import { createSecretsLoader, requireEnv, type ShopifySecrets } from '../lib/secrets';
-import { fetchOrdersUpdatedSince } from '../lib/shopify-admin';
+import { fetchOrdersUpdatedSince, getAccessTokenWithClientCredentials } from '../lib/shopify-admin';
 
 export interface ReconcileDeps {
   getSecrets: () => Promise<ShopifySecrets>;
@@ -54,6 +54,22 @@ export function createReconcileHandler(deps: ReconcileDeps) {
   };
 }
 
+/** Prefers a fresh 24-hour token from the client credentials grant; falls back to a fixed token. */
+export async function resolveAdminToken(
+  secrets: ShopifySecrets,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  if (secrets.clientId && secrets.clientSecret) {
+    const { accessToken } = await getAccessTokenWithClientCredentials(
+      { shopDomain: secrets.shopDomain, clientId: secrets.clientId, clientSecret: secrets.clientSecret },
+      fetchImpl,
+    );
+    return accessToken;
+  }
+  if (secrets.adminToken && secrets.adminToken !== 'set-me') return secrets.adminToken;
+  throw new Error('No Shopify credentials: set clientId and clientSecret (or adminToken) in the secret');
+}
+
 let realHandler: ReturnType<typeof createReconcileHandler> | undefined;
 
 export const handler = () => {
@@ -65,11 +81,10 @@ export const handler = () => {
     const apiVersion = requireEnv('SHOPIFY_API_VERSION');
     realHandler = createReconcileHandler({
       getSecrets: createSecretsLoader(requireEnv('SECRET_ARN')),
-      fetchOrders: (secrets, sinceIso) =>
-        fetchOrdersUpdatedSince(
-          { shopDomain: secrets.shopDomain, adminToken: secrets.adminToken, apiVersion },
-          sinceIso,
-        ),
+      fetchOrders: async (secrets, sinceIso) => {
+        const adminToken = await resolveAdminToken(secrets);
+        return fetchOrdersUpdatedSince({ shopDomain: secrets.shopDomain, adminToken, apiVersion }, sinceIso);
+      },
       upsert: (record) => upsertOrder(doc, tableName, record),
       putReport: async (key, csv) => {
         await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: csv, ContentType: 'text/csv' }));

@@ -25,7 +25,7 @@ EventBridge (02:00 UTC) ──▶ Reconcile Lambda ── Admin GraphQL API (pag
                                       ▼
                               S3 reports/YYYY-MM-DD/*.csv
 
-Secrets Manager holds the webhook secret, Admin API token and shop domain.
+Secrets Manager holds the webhook secret, the shop domain and the app's client credentials.
 ```
 
 ## Design decisions
@@ -72,12 +72,16 @@ You need Node 22, the AWS CLI, an AWS account and a Shopify development store.
      --secret-id <SecretName from cdk-outputs.json> \
      --secret-string file://secret.json
    ```
-   `secret.json` holds `{"webhookSecret": "...", "adminToken": "...", "shopDomain": "your-store.myshopify.com"}`.
+   `secret.json` holds `{"webhookSecret": "...", "shopDomain": "your-store.myshopify.com", "clientId": "...", "clientSecret": "..."}`.
 6. In the Shopify admin, create an `Order creation` webhook (JSON) that points to `WebhookUrl`.
    - A webhook created under Settings > Notifications > Webhooks is signed with the key shown on that page.
    - A webhook registered by an app is signed with the app's client secret.
    - Use the matching value as `webhookSecret`.
-7. For the reconcile job, create an app for the store with the `read_orders` scope. Use its Admin API access token as `adminToken`.
+7. For the reconcile job, create an app in the Shopify Dev Dashboard:
+   - Set the `read_orders` scope, release a version, and install the app on your dev store.
+   - The store must belong to the same organization as the app (create it from the Dev Dashboard's Dev stores page).
+   - Put the app's client ID and client secret in the secret as `clientId` and `clientSecret`.
+   - On each run, the reconcile job exchanges them for a 24-hour Admin API token (the client credentials grant). No long-lived token is stored.
 
 ## Try it
 
@@ -100,11 +104,11 @@ aws lambda invoke --profile ndre --region eu-north-1 \
 
 ## Tests
 
-`npm test` runs 29 Vitest tests:
+`npm test` runs 33 Vitest tests:
 
 - HMAC verification, including base64 bodies and tampered or re-serialised bodies.
 - Webhook, worker and reconcile handlers with injected dependencies.
-- Idempotent upserts and retry with backoff on rate limits.
+- Idempotent upserts, retry with backoff on rate limits, and the client credentials token exchange.
 - CDK assertions: dead-letter queue redrive, partial batch failures, schedule, alarm, throttling and the S3 public access block.
 
 ## Tear down

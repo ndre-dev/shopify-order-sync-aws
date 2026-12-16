@@ -1,9 +1,14 @@
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 
 export interface ShopifySecrets {
+  /** Signs webhooks. For a webhook created in the Shopify admin, the key shown there; for app webhooks, the client secret. */
   webhookSecret: string;
-  adminToken: string;
   shopDomain: string;
+  /** Dev Dashboard app credentials. The reconcile job exchanges them for a 24-hour Admin API token on each run. */
+  clientId?: string;
+  clientSecret?: string;
+  /** Optional fixed Admin API token. Used only if no client credentials are set. */
+  adminToken?: string;
 }
 
 const CACHE_MS = 5 * 60 * 1000;
