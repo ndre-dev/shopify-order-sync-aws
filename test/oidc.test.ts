@@ -35,3 +35,20 @@ describe('GitHubOidcStack', () => {
     ]);
   });
 });
+
+describe('GitHubOidcStack with immutable IDs', () => {
+  it('pins the owner and repository IDs in the subject', () => {
+    const immutable = Template.fromStack(
+      new GitHubOidcStack(new App(), 'OidcImmutable', {
+        env: { account: '111111111111', region: 'eu-north-1' },
+        repository: 'owner/repo',
+        immutableIds: { owner: 1, repository: 2 },
+        branch: 'main',
+      }),
+    );
+    const role = Object.values(immutable.findResources('AWS::IAM::Role'))[0];
+    expect(role.Properties.AssumeRolePolicyDocument.Statement[0].Condition.StringEquals).toMatchObject({
+      'token.actions.githubusercontent.com:sub': 'repo:owner@1/repo@2:ref:refs/heads/main',
+    });
+  });
+});

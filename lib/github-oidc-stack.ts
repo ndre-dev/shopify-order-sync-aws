@@ -5,6 +5,12 @@ import type { Construct } from 'constructs';
 export interface GitHubOidcStackProps extends StackProps {
   /** owner/name of the GitHub repository allowed to deploy. */
   repository: string;
+  /**
+   * Numeric owner and repository IDs. GitHub's immutable subject format includes them
+   * (repo:owner@ownerId/name@repoId:...), so a renamed or recreated repo cannot take over the role.
+   * Leave out to match the older name-only format.
+   */
+  immutableIds?: { owner: number; repository: number };
   /** Only this branch can assume the role. */
   branch: string;
 }
@@ -23,12 +29,17 @@ export class GitHubOidcStack extends Stack {
       clientIdList: ['sts.amazonaws.com'],
     });
 
+    const [owner, name] = props.repository.split('/');
+    const subjectRepo = props.immutableIds
+      ? `${owner}@${props.immutableIds.owner}/${name}@${props.immutableIds.repository}`
+      : props.repository;
+
     const role = new iam.Role(this, 'DeployRole', {
       description: `GitHub Actions deploys for ${props.repository} (${props.branch} only)`,
       assumedBy: new iam.WebIdentityPrincipal(provider.attrArn, {
         StringEquals: {
           'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-          'token.actions.githubusercontent.com:sub': `repo:${props.repository}:ref:refs/heads/${props.branch}`,
+          'token.actions.githubusercontent.com:sub': `repo:${subjectRepo}:ref:refs/heads/${props.branch}`,
         },
       }),
     });

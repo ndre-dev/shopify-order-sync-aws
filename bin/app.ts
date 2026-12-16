@@ -17,5 +17,7 @@ new GitHubOidcStack(app, 'ShopifyOrderSyncGitHubOidc', {
   description: 'GitHub Actions OIDC deploy role for shopify-order-sync-aws',
   env,
   repository: 'ndre-dev/shopify-order-sync-aws',
+  // From: gh api repos/OWNER/REPO/actions/oidc/customization/sub
+  immutableIds: { owner: 64029249, repository: 1499140544 },
   branch: 'main',
 });
