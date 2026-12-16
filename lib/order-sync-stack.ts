@@ -87,7 +87,9 @@ export class OrderSyncStack extends Stack {
       });
 
     // 1. Webhook receiver: verify the signature, queue, answer 200.
+    // More memory means more CPU, which roughly halves cold starts. Shopify expects a fast 2xx.
     const webhookFn = makeFunction('WebhookFunction', 'webhook.ts', {
+      memorySize: 1024,
       environment: { SECRET_ARN: secret.secretArn, QUEUE_URL: queue.queueUrl },
     });
     secret.grantRead(webhookFn);
