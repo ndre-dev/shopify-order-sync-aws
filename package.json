@@ -1,0 +1,33 @@
+{
+  "name": "shopify-order-sync-aws",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shopify order webhooks into DynamoDB on AWS: API Gateway, Lambda, SQS with a dead-letter queue, EventBridge, S3, deployed with CDK.",
+  "type": "commonjs",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "vitest run",
+    "synth": "cdk synth --quiet",
+    "whoami": "aws sts get-caller-identity --profile ndre",
+    "bootstrap": "cdk bootstrap --profile ndre",
+    "deploy": "cdk deploy --profile ndre --outputs-file cdk-outputs.json",
+    "destroy": "cdk destroy --profile ndre",
+    "send-test-webhook": "tsx scripts/send-test-webhook.ts"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/client-s3": "^3.700.0",
+    "@aws-sdk/client-secrets-manager": "^3.700.0",
+    "@aws-sdk/client-sqs": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "@types/aws-lambda": "^8.10.145",
+    "@types/node": "^22.10.0",
+    "aws-cdk": "^2.170.0",
+    "aws-cdk-lib": "^2.170.0",
+    "constructs": "^10.4.0",
+    "esbuild": "^0.24.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  }
+}
