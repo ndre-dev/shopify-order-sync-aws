@@ -48,7 +48,10 @@ describe('webhook handler', () => {
 
   it('rejects everything while the secret is still the public placeholder', async () => {
     const sendToQueue = vi.fn();
-    const handler = createWebhookHandler({ getSecrets: async () => ({ ...secrets, webhookSecret: 'set-me' }), sendToQueue });
+    const handler = createWebhookHandler({
+      getSecrets: async () => ({ ...secrets, webhookSecret: 'set-me' }),
+      sendToQueue,
+    });
 
     // Correctly signed with the placeholder, which anyone can read in this repo.
     const result = await handler(webhookEvent(rawBody, signShopifyBody(rawBody, 'set-me')));

@@ -57,7 +57,8 @@ export function money(amount: string, currency = 'GBP'): string {
   if (amount.trim() === '' || !Number.isFinite(value)) throw new Error(`Invalid amount: ${amount}`);
   let decimals = 2;
   try {
-    decimals = new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
+    decimals =
+      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
   } catch {
     // Unknown currency code: keep 2 decimal places.
   }
@@ -74,11 +75,7 @@ function status(value: string | null | undefined, fallback: string): string {
   return (value ?? fallback).toLowerCase();
 }
 
-export function fromWebhookPayload(
-  payload: WebhookOrderPayload,
-  shop: string,
-  now: Date = new Date(),
-): OrderRecord {
+export function fromWebhookPayload(payload: WebhookOrderPayload, shop: string, now: Date = new Date()): OrderRecord {
   return {
     shop,
     orderId: String(payload.id),
@@ -86,7 +83,9 @@ export function fromWebhookPayload(
     createdAt: toUtcIso(payload.created_at),
     updatedAt: toUtcIso(payload.updated_at),
     financialStatus: status(payload.financial_status, 'pending'),
-    fulfillmentStatus: REST_FULFILLMENT[status(payload.fulfillment_status, 'unfulfilled')] ?? status(payload.fulfillment_status, 'unfulfilled'),
+    fulfillmentStatus:
+      REST_FULFILLMENT[status(payload.fulfillment_status, 'unfulfilled')] ??
+      status(payload.fulfillment_status, 'unfulfilled'),
     totalPrice: money(payload.current_total_price ?? payload.total_price, payload.currency),
     currency: payload.currency,
     itemCount: (payload.line_items ?? []).reduce((sum, line) => sum + line.quantity, 0),
@@ -95,11 +94,7 @@ export function fromWebhookPayload(
   };
 }
 
-export function fromGraphqlNode(
-  node: GraphqlOrderNode,
-  shop: string,
-  now: Date = new Date(),
-): OrderRecord {
+export function fromGraphqlNode(node: GraphqlOrderNode, shop: string, now: Date = new Date()): OrderRecord {
   return {
     shop,
     orderId: node.id.split('/').pop() ?? node.id,

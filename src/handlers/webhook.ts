@@ -51,7 +51,9 @@ export function createWebhookHandler(deps: WebhookDeps) {
       payload: rawBody.toString('utf8'),
     };
     await deps.sendToQueue(JSON.stringify(message));
-    console.log(JSON.stringify({ msg: 'queued webhook', topic: message.topic, shop: message.shop, webhookId: message.webhookId }));
+    console.log(
+      JSON.stringify({ msg: 'queued webhook', topic: message.topic, shop: message.shop, webhookId: message.webhookId }),
+    );
     return { statusCode: 200, body: 'ok' };
   };
 }

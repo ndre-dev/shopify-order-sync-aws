@@ -68,10 +68,7 @@ export function createReconcileHandler(deps: ReconcileDeps) {
 }
 
 /** Prefers a fresh 24-hour token from the client credentials grant; falls back to a fixed token. */
-export async function resolveAdminToken(
-  secrets: ShopifySecrets,
-  fetchImpl: typeof fetch = fetch,
-): Promise<string> {
+export async function resolveAdminToken(secrets: ShopifySecrets, fetchImpl: typeof fetch = fetch): Promise<string> {
   if (secrets.clientId && secrets.clientSecret) {
     const { accessToken } = await getAccessTokenWithClientCredentials(
       { shopDomain: secrets.shopDomain, clientId: secrets.clientId, clientSecret: secrets.clientSecret },

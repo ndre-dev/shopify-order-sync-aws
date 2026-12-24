@@ -33,9 +33,13 @@ export function createWorkerHandler(deps: WorkerDeps) {
         const result = await deps.upsert(order);
         if (result === 'stale') counts.stale++;
         else counts.synced++;
-        console.log(JSON.stringify({ msg: 'order synced', result, shop: order.shop, orderId: order.orderId, name: order.name }));
+        console.log(
+          JSON.stringify({ msg: 'order synced', result, shop: order.shop, orderId: order.orderId, name: order.name }),
+        );
       } catch (error) {
-        console.error(JSON.stringify({ msg: 'failed to process message', messageId: record.messageId, error: String(error) }));
+        console.error(
+          JSON.stringify({ msg: 'failed to process message', messageId: record.messageId, error: String(error) }),
+        );
         batchItemFailures.push({ itemIdentifier: record.messageId });
       }
     }

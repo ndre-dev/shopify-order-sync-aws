@@ -200,9 +200,24 @@ export class OrderSyncStack extends Stack {
       new cloudwatch.GraphWidget({
         title: 'Webhook endpoint: requests, 4xx, 5xx',
         left: [
-          new cloudwatch.Metric({ namespace: 'AWS/ApiGateway', metricName: 'Count', dimensionsMap: { ApiId: api.apiId }, statistic: 'Sum' }),
-          new cloudwatch.Metric({ namespace: 'AWS/ApiGateway', metricName: '4xx', dimensionsMap: { ApiId: api.apiId }, statistic: 'Sum' }),
-          new cloudwatch.Metric({ namespace: 'AWS/ApiGateway', metricName: '5xx', dimensionsMap: { ApiId: api.apiId }, statistic: 'Sum' }),
+          new cloudwatch.Metric({
+            namespace: 'AWS/ApiGateway',
+            metricName: 'Count',
+            dimensionsMap: { ApiId: api.apiId },
+            statistic: 'Sum',
+          }),
+          new cloudwatch.Metric({
+            namespace: 'AWS/ApiGateway',
+            metricName: '4xx',
+            dimensionsMap: { ApiId: api.apiId },
+            statistic: 'Sum',
+          }),
+          new cloudwatch.Metric({
+            namespace: 'AWS/ApiGateway',
+            metricName: '5xx',
+            dimensionsMap: { ApiId: api.apiId },
+            statistic: 'Sum',
+          }),
         ],
         width: 12,
       }),
