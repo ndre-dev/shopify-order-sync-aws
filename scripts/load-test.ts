@@ -18,7 +18,9 @@ const PROFILE = ['--region', 'eu-north-1', '--output', 'json'];
 const SHOP = 'load-test.myshopify.com';
 
 function aws<T>(args: string[]): T {
-  return JSON.parse(execFileSync('aws', [...args, ...PROFILE], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }) || '{}') as T;
+  return JSON.parse(
+    execFileSync('aws', [...args, ...PROFILE], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }) || '{}',
+  ) as T;
 }
 
 function arg(name: string, fallback: number): number {
@@ -40,16 +42,23 @@ async function main() {
   const keep = process.argv.includes('--keep');
   const outputs = JSON.parse(readFileSync('cdk-outputs.json', 'utf8')).ShopifyOrderSync;
 
-  const secret = aws<{ SecretString: string }>(['secretsmanager', 'get-secret-value', '--secret-id', outputs.SecretName]);
+  const secret = aws<{ SecretString: string }>([
+    'secretsmanager',
+    'get-secret-value',
+    '--secret-id',
+    outputs.SecretName,
+  ]);
   const { webhookSecret } = JSON.parse(secret.SecretString) as { webhookSecret: string };
-  const concurrency = aws<{ AccountLimit: { ConcurrentExecutions: number } }>(['lambda', 'get-account-settings']).AccountLimit
-    .ConcurrentExecutions;
+  const concurrency = aws<{ AccountLimit: { ConcurrentExecutions: number } }>(['lambda', 'get-account-settings'])
+    .AccountLimit.ConcurrentExecutions;
 
   const runId = `lt${Date.now()}`;
   const statuses: Record<number, number> = {};
   const responseMs: number[] = [];
   const accepted: string[] = [];
-  console.log(`Run ${runId}: sending ${count} webhooks at ${rate}/s (account Lambda concurrency limit: ${concurrency})`);
+  console.log(
+    `Run ${runId}: sending ${count} webhooks at ${rate}/s (account Lambda concurrency limit: ${concurrency})`,
+  );
 
   const started = Date.now();
   const requests: Promise<void>[] = [];
@@ -88,14 +97,32 @@ async function main() {
   console.log(`Sent in ${sendSeconds.toFixed(1)} s. Status codes: ${JSON.stringify(statuses)}`);
 
   // Wait until the queue is empty and every accepted order is in DynamoDB.
-  const countKey = ['--key-condition-expression', 'shop = :s AND begins_with(orderId, :p)',
-    '--expression-attribute-values', JSON.stringify({ ':s': { S: SHOP }, ':p': { S: runId } })];
-  let stored = 0;
+  const countKey = [
+    '--key-condition-expression',
+    'shop = :s AND begins_with(orderId, :p)',
+    '--expression-attribute-values',
+    JSON.stringify({ ':s': { S: SHOP }, ':p': { S: runId } }),
+  ];
   const drainStart = Date.now();
   while (Date.now() - drainStart < 10 * 60 * 1000) {
-    const queue = aws<{ Attributes: Record<string, string> }>(['sqs', 'get-queue-attributes', '--queue-url', outputs.QueueUrl,
-      '--attribute-names', 'ApproximateNumberOfMessages', 'ApproximateNumberOfMessagesNotVisible']).Attributes;
-    stored = aws<{ Count: number }>(['dynamodb', 'query', '--table-name', outputs.TableName, '--select', 'COUNT', ...countKey]).Count;
+    const queue = aws<{ Attributes: Record<string, string> }>([
+      'sqs',
+      'get-queue-attributes',
+      '--queue-url',
+      outputs.QueueUrl,
+      '--attribute-names',
+      'ApproximateNumberOfMessages',
+      'ApproximateNumberOfMessagesNotVisible',
+    ]).Attributes;
+    const stored = aws<{ Count: number }>([
+      'dynamodb',
+      'query',
+      '--table-name',
+      outputs.TableName,
+      '--select',
+      'COUNT',
+      ...countKey,
+    ]).Count;
     const inQueue = Number(queue.ApproximateNumberOfMessages) + Number(queue.ApproximateNumberOfMessagesNotVisible);
     process.stdout.write(`\r  stored ${stored}/${accepted.length}, in queue ${inQueue}   `);
     if (stored >= accepted.length && inQueue === 0) break;
@@ -104,13 +131,24 @@ async function main() {
   console.log();
 
   const items = aws<{ Items: Array<{ orderId: { S: string }; createdAt: { S: string }; syncedAt: { S: string } }> }>([
-    'dynamodb', 'query', '--table-name', outputs.TableName, ...countKey,
-    '--projection-expression', 'orderId, createdAt, syncedAt',
+    'dynamodb',
+    'query',
+    '--table-name',
+    outputs.TableName,
+    ...countKey,
+    '--projection-expression',
+    'orderId, createdAt, syncedAt',
   ]).Items;
   const endToEndMs = items.map((item) => Date.parse(item.syncedAt.S) - Date.parse(item.createdAt.S));
   const dlq = Number(
-    aws<{ Attributes: Record<string, string> }>(['sqs', 'get-queue-attributes', '--queue-url', outputs.DeadLetterQueueUrl,
-      '--attribute-names', 'ApproximateNumberOfMessages']).Attributes.ApproximateNumberOfMessages,
+    aws<{ Attributes: Record<string, string> }>([
+      'sqs',
+      'get-queue-attributes',
+      '--queue-url',
+      outputs.DeadLetterQueueUrl,
+      '--attribute-names',
+      'ApproximateNumberOfMessages',
+    ]).Attributes.ApproximateNumberOfMessages,
   );
 
   const lost = accepted.length - items.length;

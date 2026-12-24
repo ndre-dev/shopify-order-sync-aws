@@ -43,6 +43,8 @@ $ aws lambda invoke --function-name <ReconcileFunctionName> out.json && cat out.
 {"fetched":2,"created":1,"updated":0,"stale":1,"reportKey":"reports/2026-12-16/orders-...csv"}
 ```
 
+This output is from the version of that day. The job now also returns `since` and `missed`, the number of orders the webhooks never delivered.
+
 | Order | Total | Status | Stored by |
 |---|---|---|---|
 | #1001 | £2,085.90 | paid | webhook |
@@ -71,7 +73,7 @@ The Lambdas publish metrics with CloudWatch Embedded Metric Format, which needs 
 
 ## CI/CD
 
-GitHub Actions runs the type check, the tests and `cdk synth` on every push and pull request. Pushes to `main` then deploy the stack.
+GitHub Actions runs the type check, ESLint, a Prettier check, the tests and `cdk synth` on every push and pull request. Pushes to `main` then deploy the stack.
 
 - No AWS keys are stored in GitHub. The workflow gets temporary credentials through OpenID Connect (OIDC).
 - The deploy role trusts only this repository's `main` branch, matched on GitHub's immutable owner and repository IDs.
@@ -185,3 +187,7 @@ npm run destroy
 ```
 
 The stack deletes the table, the bucket and its objects, the queues and the secret.
+
+## License
+
+[MIT](LICENSE)

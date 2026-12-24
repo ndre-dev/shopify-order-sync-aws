@@ -9,11 +9,7 @@ export function signShopifyBody(rawBody: Buffer | string, secret: string): strin
  * Checks the X-Shopify-Hmac-Sha256 header against the raw body bytes.
  * Always verify the raw bytes: parsing and re-serialising the JSON changes them.
  */
-export function verifyShopifyHmac(
-  rawBody: Buffer,
-  header: string | undefined,
-  secret: string,
-): boolean {
+export function verifyShopifyHmac(rawBody: Buffer, header: string | undefined, secret: string): boolean {
   if (!header || !secret) return false;
   const expected = Buffer.from(signShopifyBody(rawBody, secret), 'base64');
   const received = Buffer.from(header, 'base64');

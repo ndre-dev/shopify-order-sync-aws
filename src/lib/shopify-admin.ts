@@ -12,7 +12,10 @@ export interface AdminClientOptions {
 const ORDERS_QUERY = /* GraphQL */ `
   query OrdersUpdatedSince($cursor: String, $query: String!) {
     orders(first: 100, after: $cursor, query: $query, sortKey: UPDATED_AT) {
-      pageInfo { hasNextPage endCursor }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
       nodes {
         id
         name
@@ -21,7 +24,12 @@ const ORDERS_QUERY = /* GraphQL */ `
         displayFinancialStatus
         displayFulfillmentStatus
         subtotalLineItemsQuantity
-        currentTotalPriceSet { shopMoney { amount currencyCode } }
+        currentTotalPriceSet {
+          shopMoney {
+            amount
+            currencyCode
+          }
+        }
       }
     }
   }

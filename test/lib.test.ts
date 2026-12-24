@@ -45,7 +45,9 @@ describe('adminGraphql', () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(jsonResponse(429, {}))
-      .mockResolvedValueOnce(jsonResponse(200, { errors: [{ message: 'Throttled', extensions: { code: 'THROTTLED' } }] }))
+      .mockResolvedValueOnce(
+        jsonResponse(200, { errors: [{ message: 'Throttled', extensions: { code: 'THROTTLED' } }] }),
+      )
       .mockResolvedValueOnce(jsonResponse(200, { data: { ok: true } }));
     const sleep = vi.fn().mockResolvedValue(undefined);
 
@@ -68,9 +70,14 @@ describe('fetchOrdersUpdatedSince', () => {
   it('follows pagination until the last page', async () => {
     const page = (ids: string[], next: string | null) =>
       jsonResponse(200, {
-        data: { orders: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes: ids.map((id) => ({ id })) } },
+        data: {
+          orders: { pageInfo: { hasNextPage: next !== null, endCursor: next }, nodes: ids.map((id) => ({ id })) },
+        },
       });
-    const fetchImpl = vi.fn().mockResolvedValueOnce(page(['a', 'b'], 'c1')).mockResolvedValueOnce(page(['c'], null));
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(page(['a', 'b'], 'c1'))
+      .mockResolvedValueOnce(page(['c'], null));
 
     const nodes = await fetchOrdersUpdatedSince({ ...options, fetchImpl }, '2026-12-16T00:00:00.000Z');
 
@@ -93,7 +100,9 @@ describe('client credentials grant', () => {
   const creds = { shopDomain: 'demo-store.myshopify.com', clientId: 'cid', clientSecret: 'csecret' };
 
   it('posts a form-encoded client_credentials request and returns the token', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(jsonResponse(200, { access_token: 'tok', scope: 'read_orders', expires_in: 86399 }));
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(jsonResponse(200, { access_token: 'tok', scope: 'read_orders', expires_in: 86399 }));
 
     const result = await getAccessTokenWithClientCredentials(creds, fetchImpl);
 
@@ -121,10 +130,12 @@ describe('client credentials grant', () => {
 
   it('resolveAdminToken falls back to a fixed token, and rejects the placeholder', async () => {
     const fetchImpl = vi.fn();
-    expect(await resolveAdminToken({ webhookSecret: 'w', shopDomain: 's', adminToken: 'shpat_x' }, fetchImpl)).toBe('shpat_x');
-    await expect(resolveAdminToken({ webhookSecret: 'w', shopDomain: 's', adminToken: 'set-me' }, fetchImpl)).rejects.toThrow(
-      'No Shopify credentials',
+    expect(await resolveAdminToken({ webhookSecret: 'w', shopDomain: 's', adminToken: 'shpat_x' }, fetchImpl)).toBe(
+      'shpat_x',
     );
+    await expect(
+      resolveAdminToken({ webhookSecret: 'w', shopDomain: 's', adminToken: 'set-me' }, fetchImpl),
+    ).rejects.toThrow('No Shopify credentials');
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

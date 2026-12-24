@@ -3,9 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "description": "Shopify order webhooks into DynamoDB on AWS: API Gateway, Lambda, SQS with a dead-letter queue, EventBridge, S3, deployed with CDK.",
+  "license": "MIT",
   "type": "commonjs",
   "scripts": {
     "build": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest run",
     "synth": "cdk synth --quiet",
     "whoami": "aws sts get-caller-identity",
@@ -22,14 +26,19 @@
     "@aws-sdk/client-secrets-manager": "^3.700.0",
     "@aws-sdk/client-sqs": "^3.700.0",
     "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "@eslint/js": "^10.0.1",
     "@types/aws-lambda": "^8.10.145",
     "@types/node": "^22.10.0",
     "aws-cdk": "^2.170.0",
     "aws-cdk-lib": "^2.170.0",
     "constructs": "^10.4.0",
     "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.3",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }
